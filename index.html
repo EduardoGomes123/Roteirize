@@ -1,0 +1,407 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Roteirize · planejador de viagem</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: calmo e prático, como um bom guia de bolso
+   IDEA: o caderno de roteiro do viajante ao lado do mapa
+   PICTURE: o próprio mapa com pinos numerados por dia e as rotas desenhadas
+   COLOUR and TYPE: azul-petróleo profundo, branco, coral de pôr do sol; Outfit + Inter
+   LAYOUT: painel de lugares/roteiro à esquerda, mapa ocupando o resto; no celular, mapa fixo no topo */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0f1a1f);--soft:light-dark(#f1f5f6,#16242a);--line:light-dark(#dbe4e7,#263840);--ink:light-dark(#10262e,#e6eef0);--mute:light-dark(#5b6f76,#93a7ad);--deep:#0a3a4a;--sun:#ef6f4c;--sunInk:#fff}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;display:flex;flex-direction:column;overflow:hidden}
+h1,h2,h3{font-family:Outfit,Inter,sans-serif;margin:0;line-height:1.1;text-wrap:balance}
+button,select,input{font:inherit;font-size:16px;color:inherit}
+button{cursor:pointer;border:0;border-radius:10px;min-height:44px;padding:0 16px;background:var(--deep);color:#fff;font-weight:600}
+button.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
+button.sun{background:var(--sun);color:var(--sunInk)}
+button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
+input,select{min-height:44px;border:1px solid var(--line);border-radius:10px;padding:0 12px;background:var(--bg);width:100%}
+label{display:grid;gap:4px;font-size:13px;color:var(--mute);font-weight:500}
+.top{background:var(--deep);color:#fff;display:flex;align-items:center;gap:16px;padding:12px max(2vw,16px);flex-wrap:wrap}
+.brand{font:700 15px Outfit,sans-serif;opacity:.75}
+.top h1{font-size:clamp(20px,2.6vw,28px);flex:1}
+.app{flex:1;display:grid;grid-template-columns:minmax(340px,440px) minmax(0,1fr);min-height:0}
+.panel{overflow:auto;border-right:1px solid var(--line);display:flex;flex-direction:column}
+#map{height:100%;min-height:300px;background:var(--soft)}
+.tabs{display:flex;gap:4px;padding:10px 16px 0;position:sticky;top:0;background:var(--bg);z-index:2;border-bottom:1px solid var(--line)}
+.tabs button{background:transparent;color:var(--mute);border-radius:10px 10px 0 0;border-bottom:3px solid transparent}
+.tabs button[aria-selected=true]{color:var(--ink);border-bottom-color:var(--sun)}
+.tab{padding:16px;display:none;gap:14px;flex-direction:column}.tab.on{display:flex}
+.note{font-size:13px;color:var(--mute);margin:0}
+.srch{display:flex;gap:8px}
+ul{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.res{display:flex;gap:8px;align-items:center;padding:10px;border:1px solid var(--line);border-radius:12px}
+.res>div{flex:1}.res small,.hotel small{display:block;color:var(--mute);font-size:13px;line-height:1.35;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.res button{padding:0 12px}
+.empty{color:var(--mute);font-size:14px;padding:6px 0}
+.hotel{display:flex;gap:12px;align-items:center;background:var(--soft);padding:12px;border-radius:12px}.hotel>div{flex:1}
+h2{font-size:18px;display:flex;justify-content:space-between;align-items:baseline}h2 span{font:500 13px Inter;color:var(--mute)}
+.place{border:1px solid var(--line);border-radius:12px;padding:12px;display:grid;gap:10px}
+.pname{display:flex;gap:8px;align-items:flex-start;justify-content:space-between}
+.x{background:transparent;color:var(--mute);min-height:32px;padding:0 8px;font-size:22px;line-height:1}
+.pctl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.pin{display:grid;place-items:center;width:30px;height:30px;border-radius:50%;color:#fff;font:700 13px Outfit,sans-serif;border:2px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.35);flex:none}
+.pin.h{border-radius:8px;background:var(--deep)}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chips button{min-height:36px;padding:0 12px;background:var(--soft);color:var(--ink);font-weight:500;display:flex;gap:6px;align-items:center}
+.chips button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.dot{width:10px;height:10px;border-radius:50%;background:var(--c)}
+.day{border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.day>header{padding:12px 14px;border-left:6px solid var(--c);background:var(--soft);display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:baseline}
+.day h3{font-size:18px}.day>header span{font-size:13px;color:var(--mute);white-space:nowrap}
+.warn{margin:10px 14px 0;padding:8px 10px;border-radius:8px;background:color-mix(in srgb,var(--sun) 16%,transparent);font-size:14px}
+.tl{padding:12px 14px;gap:0}
+.stop{display:grid;grid-template-columns:58px minmax(0,1fr);gap:10px;padding:6px 0}
+.stop time{font:600 18px Outfit,sans-serif;white-space:nowrap}
+.stop b{display:flex;gap:8px;align-items:center}
+.stop small{display:block;color:var(--mute);font-size:13px}
+.stop .num{width:24px;height:24px;font-size:12px;border-width:0;box-shadow:none;background:var(--c)}
+.stop.base b,.stop.lunch b{color:var(--mute);font-weight:600}
+.leg{margin-left:68px;padding:2px 0 2px 12px;border-left:2px dashed var(--line);font-size:13px;color:var(--mute)}
+.late{color:var(--sun);font-weight:600}
+.move{display:flex;flex-direction:row;align-items:center;gap:6px;margin-top:6px}.move select{min-height:36px;width:auto;font-size:14px;padding:0 8px}
+.gmaps{display:block;margin:0 14px 14px;padding:10px;text-align:center;border:1px solid var(--line);border-radius:10px;color:var(--ink);text-decoration:none;font-weight:600;font-size:14px}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.check{display:flex;flex-direction:row;gap:10px;align-items:center;font-size:15px;color:var(--ink)}.check input{width:22px;min-height:22px}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+.pop b{display:block;margin-bottom:8px}.pop button{min-height:38px;font-size:14px;padding:0 10px}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:9999}
+.toast.on{opacity:1}
+.sample{background:var(--soft);border-radius:10px;padding:10px 12px;font-size:14px}
+@media (prefers-reduced-motion:reduce){.toast{transition:none}}
+@media (max-width:820px){
+ body{overflow:auto;height:auto;display:block}
+ .app{display:flex;flex-direction:column}
+ #map{position:sticky;top:0;height:42vh;z-index:1}
+ .panel{border-right:0;overflow:visible}
+ .tabs{top:42vh}
+}
+@media (max-width:420px){.pctl{grid-template-columns:1fr 1fr}.pctl label:last-child{grid-column:1/-1}}
+</style>
+</head>
+<body>
+<header class="top">
+  <span class="brand">Roteirize</span>
+  <h1 id="title">Minha viagem</h1>
+  <button class="sun" id="planTop">Planejar roteiro</button>
+</header>
+<main class="app">
+  <section class="panel">
+    <nav class="tabs" role="tablist">
+      <button role="tab" data-tab="lugares" aria-selected="true">Lugares</button>
+      <button role="tab" data-tab="roteiro" aria-selected="false">Roteiro</button>
+      <button role="tab" data-tab="ajustes" aria-selected="false">Viagem</button>
+    </nav>
+
+    <div class="tab on" id="tab-lugares">
+      <p class="sample" id="sampleNote" hidden>Exemplo: Lisboa em 3 dias. Apague em <b>Viagem → Nova viagem</b> e coloque os seus lugares.</p>
+      <form class="srch" id="sform">
+        <input id="q" type="search" placeholder="Buscar lugar, ex.: Museu do Prado, Madri" autocomplete="off" aria-label="Buscar lugar">
+        <button type="submit">Buscar</button>
+      </form>
+      <p class="note">Ou toque em qualquer ponto do mapa para marcar.</p>
+      <ul id="results"></ul>
+      <div id="hotel"></div>
+      <h2>Quero ir <span id="count"></span></h2>
+      <ul id="list"></ul>
+      <button class="sun" id="planBottom">Planejar roteiro</button>
+    </div>
+
+    <div class="tab" id="tab-roteiro">
+      <div class="chips" id="chips"></div>
+      <div id="plan" style="display:grid;gap:14px"></div>
+      <button class="ghost" id="copy">Copiar roteiro em texto</button>
+    </div>
+
+    <div class="tab" id="tab-ajustes">
+      <label>Nome da viagem<input id="tname"></label>
+      <div class="grid2">
+        <label>Primeiro dia<input id="tstart" type="date"></label>
+        <label>Quantos dias<input id="tdays" type="number" min="1" max="14"></label>
+        <label>Começar o dia às<input id="tds" type="time"></label>
+        <label>Terminar às<input id="tde" type="time"></label>
+      </div>
+      <label>Como vai se deslocar
+        <select id="tmode"><option value="walk">A pé</option><option value="transit">Transporte público</option><option value="car">Carro / aplicativo</option></select>
+      </label>
+      <label class="check"><input type="checkbox" id="tlunch"> Reservar 1h para o almoço</label>
+      <p class="note">Os tempos de deslocamento são estimados pela distância. Trechos com menos de 1 km são sempre feitos a pé.</p>
+      <div class="row"><button class="ghost" id="reset">Nova viagem</button><button class="ghost" id="demo">Carregar exemplo</button></div>
+    </div>
+  </section>
+  <div id="map" aria-label="Mapa da viagem"></div>
+</main>
+<div class="toast" id="toast" role="status"></div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+{
+const $=s=>document.querySelector(s);
+const DAYC=['#ef6f4c','#1b9aaa','#e0a526','#7b5ea7','#2e8b57','#d1495b','#3a6ea5','#b5651d','#00a6a6','#c44569','#5b8c5a','#8d6cab','#e07a5f','#4a7c8c'];
+const col=i=>DAYC[i%DAYC.length];
+const MODES={walk:{n:'A pé',v:4.5,o:0,g:'walking'},transit:{n:'Transporte',v:16,o:8,g:'transit'},car:{n:'Carro',v:24,o:5,g:'driving'}};
+const KEY='roteirize-v1';
+const uid=()=>Math.random().toString(36).slice(2,9);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const toMin=s=>{if(!s)return null;const[h,m]=s.split(':').map(Number);return h*60+(m||0)};
+const fmt=m=>{m=Math.round(m);const h=Math.floor(m/60)%24,mm=m%60;return String(h).padStart(2,'0')+':'+String(mm).padStart(2,'0')};
+const dur=m=>m<60?m+' min':Math.floor(m/60)+'h'+(m%60?String(m%60).padStart(2,'0'):'');
+const kmTxt=k=>k<1?Math.max(50,Math.round(k*20)*50)+' m':k.toFixed(1).replace('.',',')+' km';
+const hav=(a,b)=>{const r=Math.PI/180,dl=(b.lat-a.lat)*r,dn=(b.lon-a.lon)*r;const x=Math.sin(dl/2)**2+Math.cos(a.lat*r)*Math.cos(b.lat*r)*Math.sin(dn/2)**2;return 12742*Math.asin(Math.sqrt(x))};
+const centroid=ps=>{const n=ps.length||1;return{lat:ps.reduce((s,p)=>s+p.lat,0)/n,lon:ps.reduce((s,p)=>s+p.lon,0)/n}};
+
+function sample(){
+  const ps=[['Torre de Belém',38.6916,-9.2160,60],['Mosteiro dos Jerónimos',38.6979,-9.2068,90],['Pastéis de Belém',38.6975,-9.2032,30],['MAAT',38.6957,-9.1946,60],['LX Factory',38.7034,-9.1785,60],['Castelo de São Jorge',38.7139,-9.1335,90],['Miradouro de Santa Luzia',38.7118,-9.1302,30],['Sé de Lisboa',38.7097,-9.1336,30],['Praça do Comércio',38.7075,-9.1364,30],['Elevador de Santa Justa',38.7121,-9.1394,30],['Time Out Market',38.7069,-9.1459,60],['Oceanário de Lisboa',38.7636,-9.0938,120,'10:00']];
+  return{trip:{name:'Lisboa em 3 dias',start:'',days:3,dayStart:'09:00',dayEnd:'19:00',mode:'transit',lunch:true},hotel:{name:'Hotel na Baixa',lat:38.7107,lon:-9.1365},
+    places:ps.map(([name,lat,lon,d,time])=>({id:uid(),name,lat,lon,dur:d,time:time||'',day:0})),planned:true,sample:true};
+}
+const blank=()=>({trip:{name:'Minha viagem',start:'',days:3,dayStart:'09:00',dayEnd:'19:00',mode:'walk',lunch:true},hotel:null,places:[],planned:false,sample:false});
+let S=null;try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}
+if(!S||!S.trip||!Array.isArray(S.places))S=sample();
+let P=null,view='all',timer=0;
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+
+function travel(a,b){const km=hav(a,b)*1.3;let mode=S.trip.mode;if(mode!=='walk'&&km<1)mode='walk';const m=MODES[mode];return{km,mode,min:km<0.1?2:Math.max(2,Math.round(km/m.v*60+m.o))}}
+function dayLabel(i){let s='Dia '+(i+1);if(S.trip.start){const d=new Date(S.trip.start+'T12:00:00');d.setDate(d.getDate()+i);s+=' · '+d.toLocaleDateString('pt-BR',{weekday:'short',day:'numeric',month:'short'}).replace(/\./g,'')}return s}
+
+/* ---------- planejamento ---------- */
+function kmeans(ps,k){
+  const c0=centroid(ps);
+  let C=[ps.reduce((a,p)=>hav(p,c0)>hav(a,c0)?p:a)];
+  const dmin=p=>Math.min(...C.map(c=>hav(p,c)));
+  while(C.length<k)C.push(ps.reduce((a,p)=>dmin(p)>dmin(a)?p:a));
+  C=C.map(c=>({lat:c.lat,lon:c.lon}));let L=[];
+  for(let it=0;it<20;it++){
+    L=ps.map(p=>{let b=0;C.forEach((c,i)=>{if(hav(p,c)<hav(p,C[b]))b=i});return b});
+    C=C.map((c,i)=>{const m=ps.filter((p,j)=>L[j]===i);return m.length?centroid(m):c});
+  }
+  return L;
+}
+function assign(){
+  const D=S.trip.days,days=Array.from({length:D},()=>[]),free=[];
+  S.places.forEach(p=>{if(p.day>0&&p.day<=D)days[p.day-1].push(p);else free.push(p)});
+  const k=Math.min(D,free.length);
+  if(k){
+    const L=kmeans(free,k),cl=Array.from({length:k},(_,i)=>free.filter((p,j)=>L[j]===i));
+    const used=new Array(D).fill(false),target=new Array(k).fill(-1);
+    days.forEach((d,di)=>{if(!d.length)return;const c=centroid(d);let best=-1;
+      cl.forEach((g,gi)=>{if(target[gi]>=0||!g.length)return;if(best<0||hav(centroid(g),c)<hav(centroid(cl[best]),c))best=gi});
+      if(best>=0){target[best]=di;used[di]=true}});
+    cl.forEach((g,gi)=>{if(target[gi]<0){const di=used.indexOf(false);target[gi]=di;used[di]=true}});
+    cl.forEach((g,gi)=>days[target[gi]].push(...g));
+  }
+  const cap=toMin(S.trip.dayEnd)-toMin(S.trip.dayStart)-(S.trip.lunch?60:0);
+  const load=d=>d.reduce((s,p)=>s+p.dur+25,0);
+  for(let n=0;n<200;n++){
+    let o=-1;days.forEach((d,i)=>{if(load(d)>cap&&(o<0||load(d)>load(days[o])))o=i});
+    if(o<0)break;
+    let best=null;
+    days.forEach((d,u)=>{if(u===o)return;const c=d.length?centroid(d):(S.hotel||centroid(days[o]));
+      days[o].forEach(p=>{if(p.day||load(d)+p.dur+25>cap)return;const dist=hav(p,c);if(!best||dist<best.dist)best={p,u,dist}})});
+    if(!best)break;
+    days[o].splice(days[o].indexOf(best.p),1);days[best.u].push(best.p);
+  }
+  /* nivelar: dias muito vazios recebem o lugar mais próximo de um dia cheio */
+  for(let n=0;n<100;n++){
+    let hi=0,lo=0;days.forEach((d,i)=>{if(load(d)>load(days[hi]))hi=i;if(load(d)<load(days[lo]))lo=i});
+    if(hi===lo||load(days[hi])-load(days[lo])<180)break;
+    const c=days[lo].length?centroid(days[lo]):(S.hotel||centroid(days[hi]));
+    const cand=days[hi].filter(p=>!p.day&&load(days[lo])+p.dur+25<=cap&&load(days[lo])+p.dur+25<load(days[hi])-p.dur-25).sort((a,b)=>hav(a,c)-hav(b,c))[0];
+    if(!cand)break;
+    days[hi].splice(days[hi].indexOf(cand),1);days[lo].push(cand);
+  }
+  return days;
+}
+function twoOpt(seq,h){
+  const len=a=>{let s=0;for(let i=1;i<a.length;i++)s+=hav(a[i-1],a[i]);if(h&&a.length)s+=hav(h,a[0])+hav(a[a.length-1],h);return s};
+  let best=seq.slice(),bl=len(best),imp=true,pass=0;
+  while(imp&&pass++<60){imp=false;
+    for(let i=0;i<best.length-1;i++)for(let j=i+1;j<best.length;j++){
+      const c=best.slice(0,i).concat(best.slice(i,j+1).reverse(),best.slice(j+1)),cl=len(c);
+      if(cl<bl-1e-9){best=c;bl=cl;imp=true}}}
+  return best;
+}
+function orderDay(list,hotel){
+  if(!list.length)return[];
+  const pool=list.slice(),order=[];let pos=hotel,t=toMin(S.trip.dayStart);
+  if(!pos){const c=centroid(pool);
+    const s=pool.filter(p=>!p.time).reduce((a,p)=>!a||hav(p,c)>hav(a,c)?p:a,null)||pool.slice().sort((a,b)=>toMin(a.time)-toMin(b.time))[0];
+    order.push(s);pool.splice(pool.indexOf(s),1);pos=s;t+=s.dur}
+  const anyTime=list.some(p=>p.time);
+  while(pool.length){
+    const fixed=pool.filter(p=>p.time).sort((a,b)=>toMin(a.time)-toMin(b.time))[0];
+    let next=pool.filter(p=>!p.time).reduce((a,p)=>!a||hav(pos,p)<hav(pos,a)?p:a,null);
+    if(fixed){if(!next)next=fixed;else if(t+travel(pos,next).min+next.dur+travel(next,fixed).min>toMin(fixed.time))next=fixed}
+    t+=travel(pos,next).min;if(next.time)t=Math.max(t,toMin(next.time));t+=next.dur;
+    order.push(next);pool.splice(pool.indexOf(next),1);pos=next;
+  }
+  return anyTime?order:twoOpt(order,hotel);
+}
+function simulate(order,hotel){
+  const start=toMin(S.trip.dayStart),items=[];let t=start,pos=hotel||null,lunch=!S.trip.lunch;
+  order.forEach(p=>{
+    const tr=pos?travel(pos,p):null;t+=tr?tr.min:0;
+    if(!lunch&&t>=690&&(t>=720||t+p.dur>810)){items.push({type:'lunch',arr:t});t+=60;lunch=true}
+    let wait=0,late=false;
+    if(p.time){const f=toMin(p.time);if(t<f){wait=f-t;t=f}else if(t>f+5)late=true}
+    items.push({type:'visit',p,tr,arr:t,wait,late});t+=p.dur;pos=p;
+  });
+  const back=hotel&&order.length?travel(pos,hotel):null,end=t+(back?back.min:0);
+  return{items,back,start,end,over:end-toMin(S.trip.dayEnd)};
+}
+function plan(fit){
+  S.planned=true;
+  P=assign().map((list,i)=>({i,...simulate(orderDay(list,S.hotel),S.hotel)}));
+  if(view!=='all'&&view>=P.length)view='all';
+  save();renderPlan();drawMap(fit);
+}
+const autoPlan=()=>{save();if(!S.planned){drawMap(false);return}clearTimeout(timer);timer=setTimeout(()=>plan(false),250)};
+
+/* ---------- telas ---------- */
+function renderAll(){
+  $('#title').textContent=S.trip.name||'Minha viagem';
+  $('#sampleNote').hidden=!S.sample;
+  $('#tname').value=S.trip.name;$('#tstart').value=S.trip.start;$('#tdays').value=S.trip.days;
+  $('#tds').value=S.trip.dayStart;$('#tde').value=S.trip.dayEnd;$('#tmode').value=S.trip.mode;$('#tlunch').checked=S.trip.lunch;
+  renderPlaces();renderPlan();
+}
+function dayOpts(sel,auto){return `<option value="0">${auto}</option>`+Array.from({length:S.trip.days},(_,i)=>`<option value="${i+1}"${sel===i+1?' selected':''}>${esc(dayLabel(i))}</option>`).join('')}
+function renderPlaces(){
+  $('#hotel').innerHTML=S.hotel
+    ?`<div class="hotel"><span class="pin h">H</span><div><b>${esc(S.hotel.name)}</b><small>Onde você fica: saída e volta de cada dia</small></div><button class="ghost" data-act="unhotel">Trocar</button></div>`
+    :`<p class="empty">Onde você vai ficar? Busque o hotel e toque em <b>Hotel</b>, ou marque no mapa.</p>`;
+  const base=[15,30,45,60,90,120,180,240,360];
+  $('#list').innerHTML=S.places.length?S.places.map(p=>{
+    const ds=base.includes(p.dur)?base:base.concat(p.dur).sort((a,b)=>a-b);
+    return `<li class="place" data-id="${esc(p.id)}">
+      <div class="pname"><b>${esc(p.name)}</b><button class="x" data-act="del" aria-label="Remover ${esc(p.name)}">×</button></div>
+      <div class="pctl">
+        <label>Tempo no local<select data-f="dur">${ds.map(d=>`<option value="${d}"${p.dur===d?' selected':''}>${dur(d)}</option>`).join('')}</select></label>
+        <label>Hora marcada<input type="time" data-f="time" value="${esc(p.time)}"></label>
+        <label>Dia<select data-f="day">${dayOpts(p.day,'Automático')}</select></label>
+      </div></li>`}).join(''):`<li class="empty">Nenhum lugar ainda. Busque acima ou toque no mapa.</li>`;
+  $('#count').textContent=S.places.length===1?'1 lugar':S.places.length+' lugares';
+}
+function renderPlan(){
+  if(!S.planned||!P){$('#chips').innerHTML='';$('#plan').innerHTML=`<p class="empty">Adicione os lugares que você quer visitar e toque em <b>Planejar roteiro</b>. O app divide por dia, agrupa o que fica perto e coloca na melhor ordem.</p>`;return}
+  $('#chips').innerHTML=`<button data-view="all" aria-pressed="${view==='all'}">Todos os dias</button>`+P.map(d=>`<button data-view="${d.i}" aria-pressed="${view===d.i}" style="--c:${col(d.i)}"><span class="dot"></span>Dia ${d.i+1}</button>`).join('');
+  $('#plan').innerHTML=P.filter(d=>view==='all'||d.i===view).map(d=>{
+    const vs=d.items.filter(x=>x.type==='visit');let n=0;
+    if(!vs.length)return `<article class="day" style="--c:${col(d.i)}"><header><h3>${esc(dayLabel(d.i))}</h3><span>Dia livre</span></header><p class="note" style="padding:12px 14px">Nada planejado. Bom para descansar ou encaixar algo novo.</p></article>`;
+    const rows=d.items.map(x=>{
+      if(x.type==='lunch')return `<li class="stop lunch"><time>${fmt(x.arr)}</time><div><b>Almoço</b><small>1h por perto</small></div></li>`;
+      n++;const p=x.p;
+      return (x.tr?`<li class="leg">${MODES[x.tr.mode].n} · ${dur(x.tr.min)} · ${kmTxt(x.tr.km)}</li>`:'')+
+      `<li class="stop"><time>${fmt(x.arr)}</time><div><b><span class="pin num">${n}</span>${esc(p.name)}</b>
+       <small>${dur(p.dur)} no local${x.wait?` · espera ${dur(x.wait)}`:''}${p.time?` · hora marcada ${esc(p.time)}`:''}${x.late?' · <span class="late">chega atrasado</span>':''}</small>
+       <label class="move">Mover para<select data-move="${esc(p.id)}">${dayOpts(p.day,'Automático')}</select></label></div></li>`}).join('');
+    const pts=(S.hotel?[S.hotel]:[]).concat(vs.map(x=>x.p));
+    const ll=p=>p.lat.toFixed(6)+','+p.lon.toFixed(6);
+    const dest=S.hotel?S.hotel:pts[pts.length-1],mid=pts.slice(1,S.hotel?undefined:-1).slice(0,9);
+    const g=`https://www.google.com/maps/dir/?api=1&origin=${ll(pts[0])}&destination=${ll(dest)}${mid.length?'&waypoints='+encodeURIComponent(mid.map(ll).join('|')):''}&travelmode=${MODES[S.trip.mode].g}`;
+    return `<article class="day" style="--c:${col(d.i)}">
+      <header><h3>${esc(dayLabel(d.i))}</h3><span>${vs.length} ${vs.length>1?'lugares':'lugar'} · ${fmt(d.start)}–${fmt(d.end)}</span></header>
+      ${d.over>0?`<p class="warn">Este dia passa ${dur(d.over)} do horário de fim. Mova um lugar para outro dia ou estique o dia em Viagem.</p>`:''}
+      <ol class="tl">
+        ${S.hotel?`<li class="stop base"><time>${fmt(d.start)}</time><div><b>Saída · ${esc(S.hotel.name)}</b></div></li>`:''}
+        ${rows}
+        ${d.back?`<li class="leg">${MODES[d.back.mode].n} · ${dur(d.back.min)} · ${kmTxt(d.back.km)}</li><li class="stop base"><time>${fmt(d.end)}</time><div><b>Volta · ${esc(S.hotel.name)}</b></div></li>`:''}
+      </ol>
+      <a class="gmaps" href="${esc(g)}" target="_blank" rel="noopener">Abrir este dia no Google Maps</a>
+    </article>`}).join('');
+}
+function planText(){
+  if(!P)return '';
+  return [S.trip.name,''].concat(P.flatMap(d=>{
+    const vs=d.items.filter(x=>x.type==='visit');if(!vs.length)return[dayLabel(d.i)+': livre',''];
+    return [dayLabel(d.i)].concat(d.items.map(x=>x.type==='lunch'?`  ${fmt(x.arr)}  Almoço`:`  ${fmt(x.arr)}  ${x.p.name} (${dur(x.p.dur)})`),[''])})).join('\n');
+}
+
+/* ---------- mapa ---------- */
+const map=L.map('map').setView([38.71,-9.15],13);
+L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',{attribution:'&copy; OpenStreetMap &copy; CARTO',subdomains:'abcd',maxZoom:20}).addTo(map);
+const marks=L.layerGroup().addTo(map),routes=L.layerGroup().addTo(map),cache={};let gen=0;
+const icon=(t,c,sq)=>L.divIcon({className:'',html:`<span class="pin${sq?' h':''}" style="background:${c}">${esc(t)}</span>`,iconSize:[30,30],iconAnchor:[15,15]});
+function drawMap(fit){
+  gen++;marks.clearLayers();routes.clearLayers();const pts=[];
+  if(S.hotel){L.marker([S.hotel.lat,S.hotel.lon],{icon:icon('H','#0a3a4a',1),zIndexOffset:500}).bindTooltip(esc(S.hotel.name)).addTo(marks);pts.push([S.hotel.lat,S.hotel.lon])}
+  if(S.planned&&P){
+    P.forEach(d=>{if(view!=='all'&&d.i!==view)return;
+      const vs=d.items.filter(x=>x.type==='visit');
+      vs.forEach((x,n)=>{L.marker([x.p.lat,x.p.lon],{icon:icon(n+1,col(d.i))}).bindTooltip(`${esc(dayLabel(d.i))} · ${fmt(x.arr)} · ${esc(x.p.name)}`).addTo(marks);pts.push([x.p.lat,x.p.lon])});
+      const line=(S.hotel?[S.hotel]:[]).concat(vs.map(x=>x.p),S.hotel&&vs.length?[S.hotel]:[]);
+      if(line.length>1)route(line,col(d.i));});
+  }else S.places.forEach(p=>{L.marker([p.lat,p.lon],{icon:icon('•','#5b6f76')}).bindTooltip(esc(p.name)).addTo(marks);pts.push([p.lat,p.lon])});
+  if(fit&&pts.length)map.fitBounds(pts,{padding:[40,40],maxZoom:15});
+  else if(fit)map.setView([20,-20],2);
+}
+function route(line,c){
+  const my=gen,straight=L.polyline(line.map(p=>[p.lat,p.lon]),{color:c,weight:3,dashArray:'6 8',opacity:.8}).addTo(routes);
+  const key=S.trip.mode+'|'+line.map(p=>p.lat.toFixed(5)+','+p.lon.toFixed(5)).join(';');
+  const done=g=>{if(my!==gen)return;routes.removeLayer(straight);L.polyline(g,{color:c,weight:5,opacity:.85}).addTo(routes)};
+  if(cache[key])return done(cache[key]);
+  const prof=S.trip.mode==='walk'?'routed-foot':'routed-car';
+  fetch(`https://routing.openstreetmap.de/${prof}/route/v1/driving/${line.map(p=>p.lon+','+p.lat).join(';')}?overview=full&geometries=geojson`)
+    .then(r=>r.json()).then(j=>{const g=j.routes[0].geometry.coordinates.map(([a,b])=>[b,a]);cache[key]=g;done(g)}).catch(()=>{});
+}
+const shortName=j=>j.name||(j.address&&(j.address.tourism||j.address.amenity||j.address.road))||(j.display_name||'Ponto no mapa').split(',')[0];
+map.on('click',e=>{
+  const{lat,lng}=e.latlng,el=document.createElement('div');el.className='pop';
+  el.innerHTML='<b>Ponto marcado</b><div class="row"><button data-a="add">Adicionar lugar</button><button data-a="hotel" class="ghost">É meu hotel</button></div>';
+  const pop=L.popup().setLatLng(e.latlng).setContent(el).openOn(map);let name='Ponto no mapa';
+  fetch(`https://nominatim.openstreetmap.org/reverse?format=json&accept-language=pt-BR&zoom=18&lat=${lat}&lon=${lng}`).then(r=>r.json()).then(j=>{name=shortName(j);el.querySelector('b').textContent=name}).catch(()=>{});
+  el.addEventListener('click',ev=>{const a=ev.target.dataset.a;if(!a)return;const pt={name,lat,lon:lng};a==='add'?addPlace(pt):setHotel(pt);map.closePopup(pop)});
+});
+
+/* ---------- ações ---------- */
+function toast(t){const el=$('#toast');el.textContent=t;el.classList.add('on');clearTimeout(el._t);el._t=setTimeout(()=>el.classList.remove('on'),1800)}
+function addPlace(pt){S.places.push({id:uid(),name:pt.name,lat:pt.lat,lon:pt.lon,dur:60,time:'',day:0});S.sample=false;renderAll();autoPlan();toast(pt.name+' adicionado')}
+function setHotel(pt){S.hotel={name:pt.name,lat:pt.lat,lon:pt.lon};S.sample=false;renderAll();autoPlan();toast('Hotel definido')}
+function tab(name){document.querySelectorAll('.tabs button').forEach(b=>b.setAttribute('aria-selected',b.dataset.tab===name));document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('on',t.id==='tab-'+name))}
+const doPlan=()=>{if(!S.places.length){toast('Adicione pelo menos um lugar');tab('lugares');return}plan(true);tab('roteiro')};
+$('#planTop').onclick=doPlan;$('#planBottom').onclick=doPlan;
+document.querySelector('.tabs').addEventListener('click',e=>{const b=e.target.closest('[data-tab]');if(b)tab(b.dataset.tab)});
+let R=[];
+$('#sform').addEventListener('submit',async e=>{
+  e.preventDefault();const q=$('#q').value.trim(),out=$('#results');if(!q)return;
+  out.innerHTML='<li class="empty">Buscando…</li>';
+  try{
+    const r=await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=6&accept-language=pt-BR&q=${encodeURIComponent(q)}`);
+    R=(await r.json()).map(x=>({name:x.name||x.display_name.split(',')[0],addr:x.display_name,lat:+x.lat,lon:+x.lon}));
+    out.innerHTML=R.length?R.map((x,i)=>`<li class="res"><div><b>${esc(x.name)}</b><small>${esc(x.addr)}</small></div><button data-r="${i}" data-k="add">Adicionar</button><button class="ghost" data-r="${i}" data-k="hotel">Hotel</button></li>`).join('')
+      :'<li class="empty">Nada encontrado. Tente com a cidade junto, ex.: "Museu do Prado, Madri".</li>';
+  }catch(err){out.innerHTML='<li class="empty">A busca não respondeu agora. Tente de novo ou toque no mapa.</li>'}
+});
+$('#results').addEventListener('click',e=>{const b=e.target.closest('[data-r]');if(!b)return;const x=R[+b.dataset.r];
+  b.dataset.k==='add'?addPlace(x):setHotel(x);$('#results').innerHTML='';$('#q').value='';map.setView([x.lat,x.lon],Math.max(map.getZoom(),14))});
+$('#hotel').addEventListener('click',e=>{if(e.target.closest('[data-act=unhotel]')){S.hotel=null;renderAll();autoPlan();$('#q').focus()}});
+$('#list').addEventListener('click',e=>{const b=e.target.closest('[data-act=del]');if(!b)return;const id=b.closest('.place').dataset.id;
+  S.places=S.places.filter(p=>p.id!==id);renderAll();autoPlan()});
+$('#list').addEventListener('change',e=>{const f=e.target.dataset.f;if(!f)return;const p=S.places.find(p=>p.id===e.target.closest('.place').dataset.id);
+  p[f]=f==='time'?e.target.value:Number(e.target.value);autoPlan()});
+$('#chips').addEventListener('click',e=>{const b=e.target.closest('[data-view]');if(!b)return;view=b.dataset.view==='all'?'all':+b.dataset.view;renderPlan();drawMap(true)});
+$('#plan').addEventListener('change',e=>{const id=e.target.dataset.move;if(!id)return;const p=S.places.find(p=>p.id===id);p.day=+e.target.value;renderPlaces();plan(false);toast('Roteiro refeito')});
+$('#copy').addEventListener('click',async()=>{try{await navigator.clipboard.writeText(planText());toast('Roteiro copiado')}catch(e){toast('Não deu para copiar aqui')}});
+const bind=(id,k,num)=>$(id).addEventListener('change',e=>{let v=e.target.type==='checkbox'?e.target.checked:e.target.value;
+  if(num)v=Math.min(14,Math.max(1,parseInt(v)||1));if((k==='dayStart'||k==='dayEnd')&&!v)return;S.trip[k]=v;renderAll();autoPlan()});
+bind('#tname','name');bind('#tstart','start');bind('#tdays','days',1);bind('#tds','dayStart');bind('#tde','dayEnd');bind('#tmode','mode');bind('#tlunch','lunch');
+let armed=false;
+$('#reset').addEventListener('click',e=>{if(!armed){armed=true;e.target.textContent='Toque de novo para apagar tudo';setTimeout(()=>{armed=false;e.target.textContent='Nova viagem'},3000);return}
+  armed=false;e.target.textContent='Nova viagem';S=blank();P=null;view='all';save();renderAll();drawMap(true);tab('lugares');$('#q').focus()});
+$('#demo').addEventListener('click',()=>{S=sample();view='all';renderAll();plan(true);tab('roteiro')});
+
+renderAll();
+if(S.planned&&S.places.length)plan(true);else drawMap(true);
+}
+</script>
+</body>
+</html>
